@@ -1,0 +1,322 @@
+{
+  "sweetgreen": {
+    "website": "https://www.sweetgreen.com/",
+    "logo": "assets/logos/sweetgreen.png",
+    "photo": null
+  },
+  "the-melt": {
+    "website": "https://themelt.com/",
+    "logo": "assets/logos/the-melt.webp",
+    "photo": "assets/photos/the-melt.webp"
+  },
+  "starbird": {
+    "website": "https://www.starbirdchicken.com/",
+    "logo": "assets/logos/starbird.png",
+    "photo": "assets/photos/starbird.jpg"
+  },
+  "house-of-bagels": {
+    "website": "https://houseofbagels.com",
+    "logo": "assets/logos/house-of-bagels.png",
+    "photo": null
+  },
+  "pokeworks": {
+    "website": "https://pokeworks.com/",
+    "logo": "assets/logos/pokeworks.png",
+    "photo": "assets/photos/pokeworks.png"
+  },
+  "starbucks": {
+    "website": "https://www.starbucks.com/",
+    "logo": "assets/logos/starbucks.png",
+    "photo": null
+  },
+  "pizza-my-heart": {
+    "website": "https://www.pizzamyheart.com/",
+    "logo": "assets/logos/pizza-my-heart.png",
+    "photo": null
+  },
+  "siam-station": {
+    "website": "https://siamstationthaistfood.com/",
+    "logo": "assets/logos/siam-station.png",
+    "photo": null
+  },
+  "boudin-bakery-cafe": {
+    "website": "https://boudinbakery.com/",
+    "logo": "assets/logos/boudin-bakery-cafe.jpg",
+    "photo": null
+  },
+  "howie-s-artisan-pizza": {
+    "website": "https://www.howiesartisanpizza.com/",
+    "logo": null,
+    "photo": null
+  },
+  "corazon": {
+    "website": "https://www.corazonsv.com/",
+    "logo": "assets/logos/corazon.webp",
+    "photo": null
+  },
+  "hironori-craft-ramen": {
+    "website": "https://hironori.com/",
+    "logo": "assets/logos/hironori-craft-ramen.webp",
+    "photo": null
+  },
+  "fibbar-magees": {
+    "website": "https://fibbarmagees.com",
+    "logo": null,
+    "photo": null
+  },
+  "tomatina": {
+    "website": "https://tomatina.com/",
+    "logo": "assets/logos/tomatina.jpg",
+    "photo": null
+  },
+  "oren-s-hummus": {
+    "website": "https://orenshummus.com/",
+    "logo": "assets/logos/oren-s-hummus.png",
+    "photo": null
+  },
+  "rustic-house-oyster-bar": {
+    "website": "https://www.rustichouselosaltos.com/",
+    "logo": "assets/logos/rustic-house-oyster-bar.png",
+    "photo": null
+  },
+  "a-slice-of-new-york": {
+    "website": "https://www.asliceofny.com/",
+    "logo": "assets/logos/a-slice-of-new-york.png",
+    "photo": null
+  },
+  "the-stand": {
+    "website": "https://www.thestand.com/",
+    "logo": "assets/logos/the-stand.png",
+    "photo": null
+  },
+  "peet-s-coffee": {
+    "website": "https://www.peets.com/",
+    "logo": "assets/logos/peet-s-coffee.webp",
+    "photo": null
+  },
+  "state-of-mind-public-house": {
+    "website": "https://www.stateofmindpublichouse.com/",
+    "logo": "assets/logos/state-of-mind-public-house.webp",
+    "photo": "assets/photos/state-of-mind-public-house.webp"
+  },
+  "italico": {
+    "website": "https://www.italicorestaurant.com/",
+    "logo": "assets/logos/italico.webp",
+    "photo": "assets/photos/italico.webp"
+  },
+  "old-greenwood-bbq": {
+    "website": "https://oldgreenwoodbbq.com/",
+    "logo": "assets/logos/old-greenwood-bbq.png",
+    "photo": null
+  },
+  "pacific-catch": {
+    "website": "https://www.pacificcatch.com/",
+    "logo": "assets/logos/pacific-catch.png",
+    "photo": null
+  },
+  "asian-box": {
+    "website": "https://www.asianbox.com/",
+    "logo": "assets/logos/asian-box.png",
+    "photo": null
+  },
+  "bae": {
+    "website": "",
+    "logo": null,
+    "photo": null
+  },
+  "mom-s-biriyani": {
+    "website": "https://www.momsbiriyani.com/",
+    "logo": "assets/logos/mom-s-biriyani.png",
+    "photo": null
+  },
+  "the-penny-ice-creamery": {
+    "website": "https://www.thepennyicecreamery.com/",
+    "logo": "assets/logos/the-penny-ice-creamery.jpg",
+    "photo": "assets/photos/the-penny-ice-creamery.png"
+  },
+  "falafel-stop": {
+    "website": "https://www.falafelstop.com/",
+    "logo": "assets/logos/falafel-stop.png",
+    "photo": "assets/photos/falafel-stop.png"
+  },
+  "alpine-inn": {
+    "website": "https://www.alpineinnpv.com/",
+    "logo": "assets/logos/alpine-inn.webp",
+    "photo": "assets/photos/alpine-inn.webp"
+  },
+  "doppio-zero": {
+    "website": "https://www.doppiozero.com/",
+    "logo": "assets/logos/doppio-zero.png",
+    "photo": null
+  },
+  "bistro-siam": {
+    "website": "https://bistrosiamca.com",
+    "logo": null,
+    "photo": null
+  },
+  "the-country-gourmet": {
+    "website": "https://www.country-gourmet.com/",
+    "logo": null,
+    "photo": null
+  },
+  "the-refuge": {
+    "website": "https://www.refugesc.com/",
+    "logo": "assets/logos/the-refuge.webp",
+    "photo": "assets/photos/the-refuge.webp"
+  },
+  "chipotle": {
+    "website": "https://www.chipotle.com/",
+    "logo": "assets/logos/chipotle.png",
+    "photo": "assets/photos/chipotle.jpg"
+  },
+  "p-f-chang-s": {
+    "website": "https://www.pfchangs.com/",
+    "logo": "assets/logos/p-f-chang-s.png",
+    "photo": null
+  },
+  "holder-s-country-inn": {
+    "website": "https://www.holderscountryinn.com/",
+    "logo": null,
+    "photo": null
+  },
+  "fattoria-e-mare": {
+    "website": "https://fattoriaemare.com/",
+    "logo": "assets/logos/fattoria-e-mare.webp",
+    "photo": null
+  },
+  "ginger-cafe": {
+    "website": "https://gingercafe.net/",
+    "logo": "assets/logos/ginger-cafe.png",
+    "photo": null
+  },
+  "metro-city": {
+    "website": "https://www.metrocitysunnyvale.com/",
+    "logo": "assets/logos/metro-city.png",
+    "photo": "assets/photos/metro-city.jpg"
+  },
+  "yard-house": {
+    "website": "https://www.yardhouse.com/",
+    "logo": "assets/logos/yard-house.webp",
+    "photo": null
+  },
+  "vesta": {
+    "website": "https://www.vestarwc.com/",
+    "logo": null,
+    "photo": null
+  },
+  "zanotto-s": {
+    "website": "https://www.zanottos.com/",
+    "logo": "assets/logos/zanotto-s.webp",
+    "photo": null
+  },
+  "true-food-kitchen": {
+    "website": "https://www.truefoodkitchen.com/",
+    "logo": "assets/logos/true-food-kitchen.jpg",
+    "photo": null
+  },
+  "hash-house": {
+    "website": "https://hashesandbrews.com/",
+    "logo": "assets/logos/hash-house.jpg",
+    "photo": null
+  },
+  "klein-s-deli": {
+    "website": "",
+    "logo": null,
+    "photo": null
+  },
+  "johnny-sanny-s": {
+    "website": "",
+    "logo": null,
+    "photo": null
+  },
+  "pinkberry": {
+    "website": "https://www.pinkberry.com/",
+    "logo": null,
+    "photo": null
+  },
+  "blue-line-pizza": {
+    "website": "https://bluelinepizza.com/",
+    "logo": "assets/logos/blue-line-pizza.png",
+    "photo": null
+  },
+  "ike-s-love-and-sandwiches": {
+    "website": "https://www.ikessandwich.com/",
+    "logo": "assets/logos/ike-s-love-and-sandwiches.webp",
+    "photo": null
+  },
+  "amber-india": {
+    "website": "https://www.amber-india.com/",
+    "logo": "assets/logos/amber-india.png",
+    "photo": "assets/photos/amber-india.webp"
+  },
+  "lazy-dog-restaurant": {
+    "website": "https://lazydogrestaurants.com/",
+    "logo": "assets/logos/lazy-dog-restaurant.webp",
+    "photo": "assets/photos/lazy-dog-restaurant.webp"
+  },
+  "cascal-restaurant": {
+    "website": "https://cascalmv.com/",
+    "logo": "assets/logos/cascal-restaurant.webp",
+    "photo": null
+  },
+  "the-counter": {
+    "website": "https://www.thecounter.com/",
+    "logo": null,
+    "photo": null
+  },
+  "steins-beer-garden": {
+    "website": "https://steinsbeergarden.com",
+    "logo": "assets/logos/steins-beer-garden.png",
+    "photo": null
+  },
+  "oak-and-rye": {
+    "website": "https://oakandryepizza.com/",
+    "logo": "assets/logos/oak-and-rye.png",
+    "photo": "assets/photos/oak-and-rye.jpg"
+  },
+  "the-old-siam": {
+    "website": "https://theoldsiam.com",
+    "logo": null,
+    "photo": null
+  },
+  "vin-santo": {
+    "website": "https://vinsantoristorante.com",
+    "logo": null,
+    "photo": null
+  },
+  "greek-spot": {
+    "website": "https://greekspotsv.com",
+    "logo": null,
+    "photo": null
+  },
+  "stella-alpina-osteria": {
+    "website": "https://stellaalpinaosteria.com",
+    "logo": "assets/logos/stella-alpina-osteria.png",
+    "photo": null
+  },
+  "chez-tj": {
+    "website": "https://cheztj.com",
+    "logo": null,
+    "photo": null
+  },
+  "zareen-s": {
+    "website": "https://www.zareensrestaurant.com/",
+    "logo": "assets/logos/zareen-s.webp",
+    "photo": "assets/photos/zareen-s.webp"
+  },
+  "prot-g": {
+    "website": "https://www.protegepaloalto.com/",
+    "logo": "assets/logos/prot-g.png",
+    "photo": null
+  },
+  "mister-jiu-s": {
+    "website": "https://www.misterjius.com/",
+    "logo": "assets/logos/mister-jiu-s.webp",
+    "photo": null
+  },
+  "tartine-bakery": {
+    "website": "https://tartinebakery.com/",
+    "logo": "assets/logos/tartine-bakery.svg",
+    "photo": null
+  }
+}

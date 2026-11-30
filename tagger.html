@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#C25233" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Where to Eat" />
+  <title>Tag Restaurant Habits — Where to Eat</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+  <script defer src="data.js"></script>
+  <script defer src="js/state.js"></script>
+  <script defer src="js/filters.js"></script>
+  <script defer src="js/tagger.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="container masthead-inner">
+      <div class="brand-block">
+        <div class="brand-kicker">Where to Eat &middot; Habit Review</div>
+        <h1 class="brand-title">Tag Restaurant Habits</h1>
+      </div>
+
+      <div class="tagger-progress-wrap" aria-label="Review Progress">
+        <div class="tagger-progress-meta">
+          <span id="tagger-progress-text">0 / 64 reviewed</span>
+          <span id="tagger-progress-pct">0%</span>
+        </div>
+        <div class="tagger-progress-track">
+          <div class="tagger-progress-fill" id="tagger-progress-fill" style="width:0%"></div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <a href="index.html" class="btn btn-secondary">&larr; Dining Guide</a>
+        <button type="button" class="btn btn-primary" id="tagger-export-btn">
+          Download Tagged CSV
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content tagger-main">
+    <section class="tagger-controls" aria-label="Deck Controls">
+      <div class="tagger-deck-tabs" role="group" aria-label="Deck Filter">
+        <button type="button" class="mode-tab is-active" id="deck-all-btn" data-deck-mode="all">
+          All Spots (64)
+        </button>
+        <button type="button" class="mode-tab" id="deck-unreviewed-btn" data-deck-mode="unreviewed">
+          Needs Review (64)
+        </button>
+      </div>
+
+      <div class="tagger-select-group">
+        <select id="tagger-sort" class="filter-select" aria-label="Sort Deck">
+          <option value="visits2yr">Order: Most Popular (Last 2 Yrs)</option>
+          <option value="visitsAll">Order: Most Popular (All-Time)</option>
+          <option value="name">Order: Alphabetical (A–Z)</option>
+        </select>
+
+        <select id="tagger-jump" class="filter-select" aria-label="Jump to Restaurant">
+          <option value="">Jump to restaurant...</option>
+        </select>
+      </div>
+    </section>
+
+    <section id="tagger-card-mount" aria-live="polite"></section>
+
+    <section class="insight-panel tagger-matrix-panel" aria-label="All Spots Overview">
+      <div class="tagger-matrix-head">
+        <div>
+          <h2>All Spots Overview</h2>
+          <p class="insight-lead" style="margin-bottom:0">
+            Pre-populated with data-informed guesses from your spreadsheet &amp; Expenses. Click any row to jump directly to it.
+          </p>
+        </div>
+      </div>
+      <div class="tagger-table-wrap">
+        <table class="breakdown-table tagger-matrix-table">
+          <thead>
+            <tr>
+              <th>Status</th>
+              <th>Restaurant</th>
+              <th>Visits (2Y / All)</th>
+              <th>Service</th>
+              <th>Meals</th>
+              <th>Where</th>
+            </tr>
+          </thead>
+          <tbody id="tagger-matrix-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

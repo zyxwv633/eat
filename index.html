@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#C25233" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Where to Eat" />
+  <title>Where to Eat — Personal Bay Area Dining Guide</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+  <script defer src="data.js"></script>
+  <script defer src="js/state.js"></script>
+  <script defer src="js/filters.js"></script>
+  <script defer src="js/decider.js"></script>
+  <script defer src="js/insights.js"></script>
+  <script defer src="js/render.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="container masthead-inner">
+      <div class="brand-block">
+        <div class="brand-kicker" id="masthead-kicker">Bay Area Dining Guide</div>
+        <h1 class="brand-title">Where to Eat</h1>
+      </div>
+
+      <nav class="primary-tabs" aria-label="Primary Views">
+        <button type="button" class="tab-btn is-active" data-tab="browse">
+          Browse
+        </button>
+        <button type="button" class="tab-btn" data-tab="decide">
+          Help Us Decide
+        </button>
+        <button type="button" class="tab-btn" data-tab="insights">
+          Insights
+        </button>
+      </nav>
+
+      <div class="header-actions">
+        <a href="tagger.html" class="btn btn-secondary">Tag Habits</a>
+        <button type="button" class="btn btn-secondary" id="open-sync-btn">
+          Sync / Data
+        </button>
+        <button type="button" class="btn btn-primary" id="open-add-btn">
+          + Add Spot
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- BROWSE VIEW -->
+    <section id="view-browse" class="view-panel is-active" aria-label="Browse Restaurants">
+      <div id="mood-strip" class="mood-strip" role="region" aria-label="Smart Mood Presets"></div>
+
+      <section class="filter-bar" aria-label="Filter Restaurants">
+        <div class="quick-selectors-row">
+          <div class="quick-group">
+            <span class="quick-group-label">Meal</span>
+            <div class="seg-group" id="quick-meal-group" role="group" aria-label="Quick Meal Selector">
+              <button type="button" class="seg-btn" data-quick-meal="all">All</button>
+              <button type="button" class="seg-btn" data-quick-meal="Breakfast">Breakfast</button>
+              <button type="button" class="seg-btn" data-quick-meal="Lunch">Lunch</button>
+              <button type="button" class="seg-btn" data-quick-meal="Dinner">Dinner</button>
+              <button type="button" class="seg-btn" data-quick-meal="Snack">Snack</button>
+            </div>
+          </div>
+
+          <div class="quick-group">
+            <span class="quick-group-label">Service</span>
+            <div class="seg-group" id="quick-service-group" role="group" aria-label="Quick Service Selector">
+              <button type="button" class="seg-btn" data-quick-service="all">All</button>
+              <button type="button" class="seg-btn" data-quick-service="takeout_delivery">Takeout / Delivery</button>
+              <button type="button" class="seg-btn" data-quick-service="Dine-In">Dine-In</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="filter-top-row">
+          <div class="search-wrap">
+            <span class="search-icon" aria-hidden="true">&#128269;</span>
+            <input
+              type="search"
+              id="filter-search"
+              class="search-input"
+              placeholder="Search restaurant, cuisine, city, or go-to dish..."
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="price-group" role="group" aria-label="Price Tier">
+            <button type="button" class="price-pill" data-price="1">$</button>
+            <button type="button" class="price-pill" data-price="2">$$</button>
+            <button type="button" class="price-pill" data-price="3">$$$</button>
+            <button type="button" class="price-pill" data-price="4">$$$$</button>
+          </div>
+
+          <button type="button" class="btn btn-ghost mobile-filter-toggle" id="toggle-filters-btn">
+            Filters <span id="active-filter-badge" class="badge-dot" hidden></span>
+          </button>
+        </div>
+
+        <div class="filter-controls-row" id="filter-controls-row">
+          <select id="filter-list" class="filter-select" aria-label="List Scope">
+            <option value="all">All Lists (Favorites + Want to Try)</option>
+            <option value="favorite">Favorites Only</option>
+            <option value="want_to_try">Want to Try Only</option>
+          </select>
+
+          <select id="filter-style" class="filter-select" aria-label="Dining Style">
+            <option value="all">All Styles</option>
+            <option value="Sit-Down">Sit-Down</option>
+            <option value="Fast Casual">Fast Casual</option>
+            <option value="Cafe / Bakery">Cafe / Bakery</option>
+            <option value="Dessert">Dessert</option>
+          </select>
+
+          <select id="filter-cuisine" class="filter-select" aria-label="Cuisine">
+            <option value="all">All Cuisines</option>
+          </select>
+
+          <select id="filter-city" class="filter-select" aria-label="City">
+            <option value="all">All Cities</option>
+          </select>
+
+          <select id="filter-status" class="filter-select" aria-label="Status">
+            <option value="all">All Statuses</option>
+            <option value="Active Regular">Active Regular</option>
+            <option value="Occasional">Occasional</option>
+            <option value="Past Favorite">Past Favorite</option>
+            <option value="Want to Try">Want to Try</option>
+            <option value="Permanently Closed">Permanently Closed</option>
+          </select>
+
+          <select id="filter-day" class="filter-select" aria-label="Day Pattern">
+            <option value="all">Any Day Pattern</option>
+            <option value="Weekend Staple">Weekend Staple (Fri–Sun)</option>
+            <option value="Weeknight Favorite">Weeknight Go-To (Mon–Thu)</option>
+            <option value="Any Day">Balanced / Any Day</option>
+          </select>
+
+          <select id="filter-context" class="filter-select" aria-label="Home or Traveling">
+            <option value="all">Home &amp; Traveling</option>
+            <option value="Home">Home</option>
+            <option value="While Traveling">While Traveling</option>
+          </select>
+
+          <select id="filter-sort" class="filter-select" aria-label="Sort By">
+            <option value="recent">Sort: Recently Visited</option>
+            <option value="visits2yr">Sort: Most Visited (2 Yrs)</option>
+            <option value="visitsAll">Sort: Most Visited (All-Time)</option>
+            <option value="overdue">Sort: Most Overdue</option>
+            <option value="weekendFit">Sort: Best for Weekend</option>
+            <option value="weekdayFit">Sort: Best for Weeknight</option>
+            <option value="rating">Sort: Highest Rated</option>
+            <option value="priceAsc">Sort: Price Low → High</option>
+            <option value="priceDesc">Sort: Price High → Low</option>
+            <option value="name">Sort: A → Z</option>
+          </select>
+        </div>
+
+        <div class="filter-summary-row">
+          <div class="results-meta" id="results-meta">Showing 64 spots</div>
+          <div class="summary-actions">
+            <button type="button" class="link-btn" id="toggle-closed-btn" hidden>Show Closed (0)</button>
+            <button type="button" class="link-btn" id="clear-filters-btn" hidden>Reset filters</button>
+            <button type="button" class="btn btn-accent-outline btn-sm" id="decide-from-filtered-btn">
+              Decide from these &rarr;
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <div id="restaurant-grid" class="restaurant-grid"></div>
+    </section>
+
+    <!-- HELP US DECIDE VIEW -->
+    <section id="view-decide" class="view-panel" aria-label="Help Us Decide" hidden>
+      <div id="decide-mount"></div>
+    </section>
+
+    <!-- INSIGHTS VIEW -->
+    <section id="view-insights" class="view-panel" aria-label="Dining Insights" hidden>
+      <div id="insights-mount"></div>
+    </section>
+  </main>
+
+  <!-- DETAIL & EDIT DRAWER -->
+  <div id="drawer-backdrop" class="backdrop" hidden></div>
+  <aside
+    id="detail-drawer"
+    class="detail-drawer"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="drawer-title"
+    hidden
+  >
+    <div id="drawer-content"></div>
+  </aside>
+
+  <!-- ADD SPOT MODAL -->
+  <div id="modal-backdrop" class="backdrop" hidden></div>
+  <div
+    id="add-modal"
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="add-modal-title"
+    hidden
+  >
+    <div class="modal-header">
+      <h2 id="add-modal-title">Add a Restaurant</h2>
+      <button type="button" class="icon-close" data-close-modal="add" aria-label="Close">&times;</button>
+    </div>
+    <form id="add-spot-form" class="modal-body">
+      <div class="form-grid">
+        <label class="field field-full">
+          <span>Restaurant Name *</span>
+          <input type="text" name="name" required placeholder="e.g., Teleferic Barcelona" />
+        </label>
+
+        <label class="field">
+          <span>List *</span>
+          <select name="list" id="add-list-select">
+            <option value="want_to_try">Want to Try</option>
+            <option value="favorite">Favorite</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Dining Style *</span>
+          <select name="diningStyle">
+            <option value="Sit-Down">Sit-Down</option>
+            <option value="Fast Casual">Fast Casual</option>
+            <option value="Cafe / Bakery">Cafe / Bakery</option>
+            <option value="Dessert">Dessert</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Cuisine *</span>
+          <input type="text" name="cuisine" required placeholder="e.g., Spanish / Tapas" />
+        </label>
+
+        <label class="field">
+          <span>Location *</span>
+          <input type="text" name="location" required placeholder="e.g., Palo Alto" />
+        </label>
+
+        <label class="field">
+          <span>Price Tier</span>
+          <select name="priceTier">
+            <option value="1">$ — Casual (Under $35)</option>
+            <option value="2" selected>$$ — Moderate ($35–$79)</option>
+            <option value="3">$$$ — Upscale ($80–$149)</option>
+            <option value="4">$$$$ — Special Occasion ($150+)</option>
+          </select>
+        </label>
+
+        <label class="field" id="add-status-wrap" hidden>
+          <span>Status</span>
+          <select name="status">
+            <option value="Active Regular">Active Regular</option>
+            <option value="Occasional">Occasional</option>
+            <option value="Past Favorite">Past Favorite</option>
+          </select>
+        </label>
+
+        <label class="field" id="add-vibe-wrap">
+          <span>Occasion / Vibe</span>
+          <input type="text" name="occasionVibe" placeholder="e.g., Date Night, Quick Bite" />
+        </label>
+
+        <label class="field" id="add-rec-wrap">
+          <span>Recommended By / Source</span>
+          <input type="text" name="recommendedBy" placeholder="e.g., Friends, Eater SF" />
+        </label>
+
+        <label class="field">
+          <span>My Rating (1–5)</span>
+          <select name="rating">
+            <option value="">Unrated</option>
+            <option value="5">5 — Must-Go</option>
+            <option value="4">4 — Great</option>
+            <option value="3">3 — Good</option>
+            <option value="2">2 — Okay</option>
+            <option value="1">1 — Skip</option>
+          </select>
+        </label>
+
+        <label class="field field-full">
+          <span>Go-To Dishes / Notes</span>
+          <textarea name="notes" rows="3" placeholder="What to order, patio tips, reservation notes..."></textarea>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="add">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Restaurant</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- SYNC / DATA MODAL -->
+  <div
+    id="sync-modal"
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="sync-modal-title"
+    hidden
+  >
+    <div class="modal-header">
+      <h2 id="sync-modal-title">Sync &amp; Data Backup</h2>
+      <button type="button" class="icon-close" data-close-modal="sync" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body sync-body">
+      <p class="sync-intro">
+        Your edits (ratings, go-to dishes, Want-to-Try toggles, and added spots) save automatically in this browser.
+        Export CSVs to update your Google Sheet, or import a freshly exported sheet CSV below.
+      </p>
+
+      <div class="sync-card">
+        <h3>Export to Google Sheets CSV</h3>
+        <p>Includes your current ratings, notes, statuses, and any custom spots added here.</p>
+        <div class="sync-btn-row">
+          <button type="button" class="btn btn-secondary" id="export-fav-csv-btn">
+            Download Favorite Restaurants CSV
+          </button>
+          <button type="button" class="btn btn-secondary" id="export-wtt-csv-btn">
+            Download Want to Try CSV
+          </button>
+        </div>
+      </div>
+
+      <div class="sync-card">
+        <h3>Import Google Sheets CSV</h3>
+        <p>Updates visit counts, spend, and new rows from a freshly exported Favorite Restaurants or Want to Try CSV.</p>
+        <label class="checkbox-row">
+          <input type="checkbox" id="preserve-local-edits" checked />
+          <span>Preserve my local ratings &amp; notes when CSV cells are blank</span>
+        </label>
+        <div class="sync-btn-row">
+          <label class="btn btn-primary file-upload-btn">
+            Choose CSV File to Import
+            <input type="file" id="import-csv-input" accept=".csv,text/csv" hidden />
+          </label>
+        </div>
+      </div>
+
+      <div class="sync-card sync-danger">
+        <div>
+          <h3>Reset Browser Edits</h3>
+          <p>Restore the original bundled snapshot from the spreadsheets.</p>
+        </div>
+        <button type="button" class="btn btn-danger-outline" id="reset-local-btn">
+          Reset Local Changes
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
