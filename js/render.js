@@ -1361,7 +1361,7 @@
             class="field-input"
             maxlength="40"
             value="${esc(nameVal)}"
-            placeholder="e.g., Todd or Sarah"
+            placeholder="e.g., Todd or Chris"
             required
           />
           <button type="submit" class="btn btn-primary btn-sm" id="save-identity-name-btn">Save Name</button>
