@@ -198,6 +198,10 @@
       state.filters.status !== "all" ||
       state.filters.dayPattern !== "all";
 
+    const ident = App.Identity ? App.Identity.getIdentity() : { deviceId: "", displayName: "", householdKey: null };
+    const live = ds.live || {};
+    const myTurn = Boolean(ident.householdKey && App.Decider.isMyTurn531(live.activeSession, ident.deviceId));
+
     let stageHtml = "";
     if (state.decideMode === "spin") {
       stageHtml = renderSpinStage(pool, byId, state, ds);
@@ -208,6 +212,9 @@
     }
 
     container.innerHTML = `<div class="decide-shell">
+      ${renderLiveIdentityBar(live, ident)}
+      ${renderBoardBanner(live, ident, state.decideMode, byId)}
+
       <div class="decide-top-bar">
         <div class="decide-mode-tabs" role="tablist" aria-label="Decision Mode">
           <button type="button" class="mode-tab${state.decideMode === "spin" ? " is-active" : ""}" data-decide-mode="spin">
@@ -215,6 +222,7 @@
           </button>
           <button type="button" class="mode-tab${state.decideMode === "531" ? " is-active" : ""}" data-decide-mode="531">
             5&ndash;3&ndash;1 Showdown
+            ${myTurn ? '<span class="mode-turn-dot" aria-label="Your turn"></span>' : ""}
           </button>
           <button type="button" class="mode-tab${state.decideMode === "bracket" ? " is-active" : ""}" data-decide-mode="bracket">
             Head-to-Head Bracket
@@ -376,9 +384,146 @@
     `;
   }
 
-  function renderPickCard(r, isSelected, subline, notesText) {
-    return `<button type="button" class="pick-card${isSelected ? " is-selected" : ""}" data-pick-contender="${esc(r.id)}">
-      <div class="pick-media">
+  function formatContextLabel(ctx) {
+    if (!ctx) return "All Home Spots";
+    const parts = [];
+    if (ctx.meal && ctx.meal !== "all") parts.push(ctx.meal);
+    if (ctx.serviceMode === "takeout_delivery") parts.push("Takeout / Delivery");
+    else if (ctx.serviceMode && ctx.serviceMode !== "all") parts.push(ctx.serviceMode);
+    return parts.length ? parts.join(" \u00B7 ") : "All Home Spots";
+  }
+
+  function renderLiveIdentityBar(live, ident) {
+    if (!ident || !ident.householdKey) {
+      return `<div class="live-status-bar is-solo">
+        <div class="live-status-left">
+          <span class="live-dot is-muted" aria-hidden="true"></span>
+          <span><strong>Solo Mode</strong> &mdash; Playing on this device</span>
+        </div>
+        <div class="live-status-actions">
+          <button type="button" class="btn btn-accent-outline btn-sm" id="connect-household-btn">
+            Connect Phones
+          </button>
+        </div>
+      </div>`;
+    }
+
+    const dotClass =
+      live.status === "error"
+        ? "is-error"
+        : live.status === "connecting"
+        ? "is-connecting"
+        : "is-live";
+    const driverLabel = live.driver === "local" ? "Live Test Sync" : "Live Sync";
+    const who = ident.displayName ? `<strong>${esc(ident.displayName)}</strong>` : "<strong>Set Name</strong>";
+
+    return `<div class="live-status-bar is-connected">
+      <div class="live-status-left">
+        <span class="live-dot ${dotClass}" aria-hidden="true"></span>
+        <span>${driverLabel} &middot; Playing as ${who}</span>
+        <span class="household-code-pill" title="Household Code">${esc(ident.householdKey)}</span>
+      </div>
+      <div class="live-status-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="share-household-btn">Share Link</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="open-household-btn">Settings</button>
+      </div>
+    </div>`;
+  }
+
+  function renderBoardBanner(live, ident, activeMode, byId) {
+    if (!ident || !ident.householdKey) return "";
+    if (live.status === "error" && live.error) {
+      return `<div class="board-banner is-error">
+        <div><strong>Sync Issue:</strong> ${esc(live.error)}</div>
+        <button type="button" class="btn btn-secondary btn-sm" id="open-household-btn-banner">Settings</button>
+      </div>`;
+    }
+
+    const sess = live.activeSession;
+    if (!sess) return "";
+
+    if (App.Decider.isLive531Active(sess)) {
+      const p = sess.payload || {};
+      const ctxLabel = formatContextLabel(sess.context);
+      const keepCount = (sess.context && sess.context.keepCount) || 3;
+      const myTurn = App.Decider.isMyTurn531(sess, ident.deviceId);
+      const stepMsg =
+        p.step === "awaiting_3"
+          ? myTurn
+            ? `<strong>${esc(p.picked5By ? p.picked5By.name : p.lastActorName)}</strong> picked ${p.picked5.length} options (${esc(ctxLabel)}) &mdash; <strong>Your turn to narrow to ${keepCount}!</strong>`
+            : `<strong>${esc(p.lastActorName)}</strong> sent ${p.picked5.length} options (${esc(ctxLabel)}) &mdash; waiting for another phone to narrow to ${keepCount}.`
+          : myTurn
+          ? `<strong>${esc(p.kept3By ? p.kept3By.name : p.lastActorName)}</strong> narrowed to ${p.kept3.length} finalists (${esc(ctxLabel)}) &mdash; <strong>Your turn to pick 1!</strong>`
+          : `<strong>${esc(p.lastActorName)}</strong> narrowed to ${p.kept3.length} finalists (${esc(ctxLabel)}) &mdash; waiting for another phone to pick 1.`;
+
+      return `<div class="board-banner ${myTurn ? "is-your-turn" : "is-waiting"}">
+        <div class="board-banner-text">${stepMsg}</div>
+        <div class="board-banner-actions">
+          ${activeMode !== "531" ? `<button type="button" class="btn btn-primary btn-sm" id="jump-live-session-btn">${myTurn ? "Jump In \u2192" : "View Round"}</button>` : ""}
+          <button type="button" class="btn btn-secondary btn-sm" id="share-session-btn">${myTurn ? "Share Link" : "Nudge / Share Link"}</button>
+        </div>
+      </div>`;
+    }
+
+    if (sess.mode === "531" && sess.status === "complete" && activeMode !== "531") {
+      const winId = sess.payload && sess.payload.winnerId;
+      const w = winId ? byId.get(winId) : null;
+      if (w) {
+        return `<div class="board-banner is-complete">
+          <div class="board-banner-text">Latest 5&ndash;3&ndash;1 Winner: <strong>${esc(w.name)}</strong></div>
+          <button type="button" class="btn btn-secondary btn-sm" id="jump-live-session-btn">View Result &rarr;</button>
+        </div>`;
+      }
+    }
+    return "";
+  }
+
+  function renderTurnTimeline(sess) {
+    const p = sess.payload || {};
+    const ctx = sess.context || {};
+    const pickCount = ctx.pickCount || (p.picked5 ? p.picked5.length : 5);
+    const keepCount = ctx.keepCount || 3;
+
+    const s1Done = Boolean(p.picked5 && p.picked5.length);
+    const s2Active = sess.status === "active" && p.step === "awaiting_3";
+    const s2Done = Boolean(p.kept3 && p.kept3.length);
+    const s3Active = sess.status === "active" && p.step === "awaiting_1";
+    const s3Done = sess.status === "complete" && Boolean(p.winnerId);
+
+    const pills = [
+      {
+        label: `1. Pick ${pickCount}`,
+        who: p.picked5By ? p.picked5By.name : "",
+        cls: s1Done ? "is-done" : "is-active",
+      },
+      {
+        label: `2. Keep ${keepCount}`,
+        who: p.kept3By ? p.kept3By.name : s2Active ? "Next phone" : "",
+        cls: s2Done ? "is-done" : s2Active ? "is-active" : "",
+      },
+      {
+        label: "3. Pick 1",
+        who: p.winnerBy ? p.winnerBy.name : s3Active ? "Next phone" : "",
+        cls: s3Done ? "is-done" : s3Active ? "is-active" : "",
+      },
+    ];
+
+    return `<div class="turn-timeline" aria-label="5-3-1 Progress">
+      ${pills
+        .map(
+          (pl) => `<div class="timeline-step ${pl.cls}">
+            <span class="timeline-label">${esc(pl.label)}</span>
+            ${pl.who ? `<span class="timeline-who">${esc(pl.who)}</span>` : ""}
+          </div>`
+        )
+        .join("")}
+    </div>`;
+  }
+
+  function renderPickCard(r, isSelected, subline, notesText, attrName) {
+    const attr = attrName === undefined ? "data-pick-contender" : attrName;
+    const cls = `pick-card${isSelected ? " is-selected" : ""}${attr ? "" : " is-readonly"}`;
+    const body = `<div class="pick-media">
         <img src="${esc(r.photo)}" alt="${esc(r.name)}" class="pick-photo" loading="lazy" />
         <span class="price-badge card-price-overlay">${App.Filters.priceSymbols(r.priceTier)}</span>
         ${isSelected ? '<span class="pick-selected-check" aria-hidden="true">&#10003; Picked</span>' : ""}
@@ -388,11 +533,262 @@
         <strong>${esc(r.name)}</strong>
         <div class="pick-sub">${subline}</div>
         ${notesText ? `<div class="pick-notes">${esc(notesText)}</div>` : ""}
+      </div>`;
+
+    if (!attr) {
+      return `<div class="${cls}">${body}</div>`;
+    }
+    return `<button type="button" class="${cls}" ${attr}="${esc(r.id)}">${body}</button>`;
+  }
+
+  function renderLive531Stage(pool, byId, state, ds, ident) {
+    const live = ds.live;
+    const sess = live.activeSession;
+    const draft = live.draft531;
+
+    // Active Live Session (Step 2 or Step 3)
+    if (App.Decider.isLive531Active(sess)) {
+      const p = sess.payload || {};
+      const ctx = sess.context || {};
+      const ctxLabel = formatContextLabel(ctx);
+      const keepCount = ctx.keepCount || 3;
+      const timeline = renderTurnTimeline(sess);
+      const eligible = App.Decider.canActOn531(sess, ident.deviceId, draft.overrideTurn);
+
+      if (!eligible) {
+        const shownIds = p.step === "awaiting_3" ? p.picked5 || [] : p.kept3 || [];
+        const shownSpots = shownIds.map((id) => byId.get(id)).filter(Boolean);
+        const waitHeadline =
+          p.step === "awaiting_3"
+            ? `Sent ${shownSpots.length} options! Waiting for another phone`
+            : `Sent ${shownSpots.length} finalists! Waiting for tonight's final pick`;
+        const waitSub =
+          p.step === "awaiting_3"
+            ? `Anyone else in your household can narrow these down to ${keepCount}.`
+            : `Anyone else in your household can choose tonight's winner.`;
+
+        return `${timeline}
+        <div class="step-header">
+          <div>
+            <h2 class="step-title">${waitHeadline}</h2>
+            <p class="step-subtitle">${waitSub} <span class="tag">${esc(ctxLabel)}</span></p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary" id="share-session-btn">Share / Nudge Link</button>
+            <button type="button" class="btn btn-secondary" id="cancel-live-531-btn">Cancel Round</button>
+          </div>
+        </div>
+        <div class="handoff-banner is-wait-callout">
+          <span>Sharing one screen right now?</span>
+          <button type="button" class="link-btn" id="override-531-turn-btn">Take next turn on this phone &rarr;</button>
+        </div>
+        <div class="pick-grid">
+          ${shownSpots
+            .map((r) =>
+              renderPickCard(
+                r,
+                false,
+                `${esc(r.diningStyle)} &middot; ${esc(r.cuisine)} &middot; ${esc(r.location)}`,
+                p.step === "awaiting_1" ? r.notes || "" : "",
+                null
+              )
+            )
+            .join("")}
+        </div>`;
+      }
+
+      if (p.step === "awaiting_3") {
+        const contenders = (p.picked5 || []).map((id) => byId.get(id)).filter(Boolean);
+        const sender = (p.picked5By && p.picked5By.name) || p.lastActorName || "Someone";
+        const ready = draft.kept3.length === keepCount;
+
+        return `${timeline}
+        ${draft.overrideTurn ? '<div class="handoff-banner">Single-phone override active &mdash; submitting this step for the other player.</div>' : ""}
+        <div class="step-header">
+          <div>
+            <h2 class="step-title">Step 2: Keep ${keepCount} of ${contenders.length}</h2>
+            <p class="step-subtitle">Picked by <strong>${esc(sender)}</strong> &middot; ${esc(ctxLabel)}</p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="cancel-live-531-btn">Cancel Round</button>
+        </div>
+        <div class="pick-grid has-sticky-bar">
+          ${contenders
+            .map((r) =>
+              renderPickCard(
+                r,
+                draft.kept3.includes(r.id),
+                `${esc(r.diningStyle)} &middot; ${esc(r.cuisine)} &middot; ${esc(r.location)}`,
+                "",
+                "data-live-keep3"
+              )
+            )
+            .join("")}
+        </div>
+        <div class="sticky-action-bar">
+          <div class="sticky-status">Kept <strong>${draft.kept3.length}</strong> of ${keepCount}</div>
+          <div class="sticky-btns">
+            <button type="button" class="btn btn-primary" id="submit-live-3-btn" ${!ready || draft.submitting ? "disabled" : ""}>
+              ${draft.submitting ? "Submitting..." : `Submit ${keepCount} Finalists &rarr;`}
+            </button>
+          </div>
+        </div>`;
+      }
+
+      // Step 3: Pick Final Winner
+      const finalists = (p.kept3 || []).map((id) => byId.get(id)).filter(Boolean);
+      const narrowWho = (p.kept3By && p.kept3By.name) || p.lastActorName || "Someone";
+      const selectedSpot = draft.selectedWinnerId ? byId.get(draft.selectedWinnerId) : null;
+
+      return `${timeline}
+      ${draft.overrideTurn ? '<div class="handoff-banner">Single-phone override active &mdash; picking final winner on this phone.</div>' : ""}
+      <div class="step-header">
+        <div>
+          <h2 class="step-title">Step 3: Pick Tonight's Winner</h2>
+          <p class="step-subtitle">Narrowed to ${finalists.length} by <strong>${esc(narrowWho)}</strong> &middot; ${esc(ctxLabel)}</p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="cancel-live-531-btn">Cancel Round</button>
       </div>
-    </button>`;
+      <div class="pick-grid has-sticky-bar">
+        ${finalists
+          .map((r) =>
+            renderPickCard(
+              r,
+              draft.selectedWinnerId === r.id,
+              `${esc(r.diningStyle)} &middot; ${esc(r.cuisine)} &middot; ${esc(r.location)}`,
+              r.notes || "",
+              "data-live-win1"
+            )
+          )
+          .join("")}
+      </div>
+      <div class="sticky-action-bar">
+        <div class="sticky-status">${selectedSpot ? `Selected: <strong>${esc(selectedSpot.name)}</strong>` : "Tap a finalist above"}</div>
+        <div class="sticky-btns">
+          <button type="button" class="btn btn-primary" id="submit-live-1-btn" ${!selectedSpot || draft.submitting ? "disabled" : ""}>
+            ${draft.submitting ? "Locking In..." : selectedSpot ? `Lock In ${esc(selectedSpot.name)} &rarr;` : "Lock In Winner &rarr;"}
+          </button>
+        </div>
+      </div>`;
+    }
+
+    // Completed Live Session Reveal
+    if (sess && sess.mode === "531" && sess.status === "complete" && !draft.startingNew) {
+      const p = sess.payload || {};
+      const w = p.winnerId && byId.get(p.winnerId);
+      if (w) {
+        const picked5Spots = (p.picked5 || []).map((id) => byId.get(id)).filter(Boolean);
+        const keptSet = new Set(p.kept3 || []);
+        const p5Name = (p.picked5By && p.picked5By.name) || "Starter";
+        const p3Name = (p.kept3By && p.kept3By.name) || "Responder";
+        const p1Name = (p.winnerBy && p.winnerBy.name) || "Closer";
+
+        return `${renderTurnTimeline(sess)}
+        <div class="spotlight-card">
+          <div class="spotlight-media">
+            <img src="${esc(w.photo)}" alt="${esc(w.name)}" class="spotlight-photo" />
+            ${logoBadgeHtml(w, "logo-lg spotlight-logo")}
+          </div>
+          <div class="spotlight-kicker">5&ndash;3&ndash;1 Winner &middot; ${esc(formatContextLabel(sess.context))}</div>
+          <h2 class="spotlight-name">${esc(w.name)}</h2>
+          <div class="spotlight-meta">${esc(w.diningStyle)} &middot; ${esc(w.cuisine)} &middot; ${esc(w.location)} &middot; ${App.Filters.priceSymbols(w.priceTier)}</div>
+          ${w.notes ? `<p style="color:var(--ink-walnut)">${esc(w.notes)}</p>` : ""}
+
+          <div class="trail-summary">
+            <strong>${esc(p5Name)}</strong> picked ${picked5Spots.length}
+            &rarr; <strong>${esc(p3Name)}</strong> kept ${(p.kept3 || []).length}
+            &rarr; <strong>${esc(p1Name)}</strong> chose <strong>${esc(w.name)}</strong>
+          </div>
+
+          <details class="trail-details">
+            <summary>See all ${picked5Spots.length} contenders from this round</summary>
+            <ul class="trail-list">
+              ${picked5Spots
+                .map((spot) => {
+                  const statusLabel =
+                    spot.id === w.id
+                      ? "Winner"
+                      : keptSet.has(spot.id)
+                      ? "Final 3"
+                      : "Cut in Step 2";
+                  const badgeCls =
+                    spot.id === w.id
+                      ? "tag-status-regular"
+                      : keptSet.has(spot.id)
+                      ? "tag-status-occasional"
+                      : "";
+                  return `<li>
+                    <span>${esc(spot.name)} <small style="color:var(--ink-muted)">(${esc(spot.cuisine)})</small></span>
+                    <span class="tag ${badgeCls}">${statusLabel}</span>
+                  </li>`;
+                })
+                .join("")}
+            </ul>
+          </details>
+
+          <div class="spotlight-actions">
+            <button type="button" class="btn btn-primary" id="start-new-live-531-btn">Start New 5&ndash;3&ndash;1</button>
+            <button type="button" class="btn btn-secondary" data-open-id="${esc(w.id)}">Open Details</button>
+            <button type="button" class="btn btn-secondary" id="share-winner-btn">Share Winner</button>
+          </div>
+        </div>`;
+      }
+    }
+
+    // Step 1: Start a New Live 5-3-1
+    if (pool.length < 2) {
+      return `<div class="spotlight-card">
+        <h2 class="spotlight-name">Need at least 2 spots</h2>
+        <p class="spotlight-meta">Widen your Meal or Service filters to start a 5&ndash;3&ndash;1 round.</p>
+      </div>`;
+    }
+
+    const { pickCount } = App.Decider.get531Targets(pool.length);
+    const poolIds = new Set(pool.map((r) => r.id));
+    draft.picked5 = draft.picked5.filter((id) => poolIds.has(id)).slice(0, pickCount);
+    const readyToSubmit = draft.picked5.length === pickCount;
+
+    return `<div class="step-header">
+      <div>
+        <h2 class="step-title">Step 1: Pick ${pickCount} contenders to send</h2>
+        <p class="step-subtitle">Selected ${draft.picked5.length} of ${pickCount} from ${pool.length} matching Home spots.</p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn btn-secondary" id="deal-live-531-btn">Deal ${pickCount} Random</button>
+        ${sess && sess.status === "complete" ? '<button type="button" class="btn btn-ghost" id="cancel-new-live-draft-btn">Back to Result</button>' : ""}
+      </div>
+    </div>
+    <div class="pick-grid has-sticky-bar">
+      ${pool
+        .map((r) =>
+          renderPickCard(
+            r,
+            draft.picked5.includes(r.id),
+            `${esc(r.cuisine)} &middot; ${esc(r.location)}`,
+            "",
+            "data-live-pick5"
+          )
+        )
+        .join("")}
+    </div>
+    <div class="sticky-action-bar">
+      <div class="sticky-status">
+        Picked <strong>${draft.picked5.length}</strong> of ${pickCount}
+        ${draft.picked5.length ? '<button type="button" class="link-btn" id="clear-live-draft-btn">Clear</button>' : ""}
+      </div>
+      <div class="sticky-btns">
+        <button type="button" class="btn btn-primary" id="submit-live-5-btn" ${!readyToSubmit || draft.submitting ? "disabled" : ""}>
+          ${draft.submitting ? "Sending..." : `Submit ${pickCount} Options &rarr;`}
+        </button>
+      </div>
+    </div>`;
   }
 
   function render531Stage(pool, byId, state, ds) {
+    const ident = App.Identity ? App.Identity.getIdentity() : { householdKey: null };
+    if (ident && ident.householdKey) {
+      return renderLive531Stage(pool, byId, state, ds, ident);
+    }
+
     const s = ds.s531;
     if (pool.length < 2) {
       return `<div class="spotlight-card">
@@ -949,6 +1345,69 @@
     `;
   }
 
+  function renderHouseholdModal(container, live, ident) {
+    if (!container) return;
+    const isConnected = Boolean(ident && ident.householdKey);
+    const nameVal = (ident && ident.displayName) || "";
+
+    container.innerHTML = `
+      <form id="household-name-form" class="sync-card">
+        <h3>Your Display Name</h3>
+        <p>Shown to others on your Household Board (no account or password needed).</p>
+        <div class="household-inline-row">
+          <input
+            type="text"
+            id="household-name-input"
+            class="field-input"
+            maxlength="40"
+            value="${esc(nameVal)}"
+            placeholder="e.g., Todd or Sarah"
+            required
+          />
+          <button type="submit" class="btn btn-primary btn-sm" id="save-identity-name-btn">Save Name</button>
+        </div>
+      </form>
+
+      ${
+        isConnected
+          ? `<div class="sync-card">
+              <h3>Connected Household</h3>
+              <p>Any phone joined to this household sees live 5&ndash;3&ndash;1 rounds automatically.</p>
+              <div class="household-code-box">
+                <code>${esc(ident.householdKey)}</code>
+                <span class="tag tag-status-regular">${live && live.driver === "local" ? "Local Test" : "Live Sync"}</span>
+              </div>
+              <div class="sync-btn-row" style="margin-top:12px">
+                <button type="button" class="btn btn-primary btn-sm" id="modal-share-invite-btn">Share Invite Link</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="modal-copy-code-btn">Copy Code</button>
+                <button type="button" class="btn btn-danger-outline btn-sm" id="disconnect-household-btn">Disconnect</button>
+              </div>
+            </div>`
+          : `<div class="sync-card">
+              <h3>Create a Private Household</h3>
+              <p>Creates a private household code for your family and gives you a one-tap invite link to text.</p>
+              <div class="sync-btn-row">
+                <button type="button" class="btn btn-primary" id="create-household-btn">Create Household &amp; Connect</button>
+              </div>
+            </div>
+            <form id="join-household-form" class="sync-card">
+              <h3>Join Existing Household</h3>
+              <p>Paste an invite link or enter the household code shared with you.</p>
+              <div class="household-inline-row">
+                <input
+                  type="text"
+                  id="join-household-input"
+                  class="field-input"
+                  placeholder="Paste invite link or household code..."
+                  required
+                />
+                <button type="submit" class="btn btn-secondary btn-sm">Join</button>
+              </div>
+            </form>`
+      }
+    `;
+  }
+
   App.Render = {
     renderMoodStrip,
     renderFilterDropdowns,
@@ -956,5 +1415,6 @@
     renderDecide,
     renderInsights,
     renderDetailDrawer,
+    renderHouseholdModal,
   };
 })((window.EatApp = window.EatApp || {}));

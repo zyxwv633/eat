@@ -23,6 +23,23 @@
       history: [],
       championId: null,
     },
+
+    // Live multi-phone session state
+    live: {
+      status: "unconfigured", // unconfigured | connecting | connected | error
+      driver: "local",
+      error: null,
+      activeSession: null,
+      draft531: {
+        picked5: [],
+        kept3: [],
+        selectedWinnerId: null,
+        overrideTurn: false,
+        submitting: false,
+        showTrail: false,
+        startingNew: false,
+      },
+    },
   };
 
   function getPool(allRestaurants, filters, meta, vetoedIds) {
@@ -228,6 +245,197 @@
     return "Round of " + matchCount * 2;
   }
 
+  // Live Multi-Phone 5-3-1 helpers
+  function isLive531Active(session) {
+    return Boolean(session && session.mode === "531" && session.status === "active");
+  }
+
+  function isMyTurn531(session, myDeviceId) {
+    return Boolean(
+      isLive531Active(session) &&
+        session.payload &&
+        myDeviceId &&
+        session.payload.lastActorDeviceId !== myDeviceId
+    );
+  }
+
+  function canActOn531(session, myDeviceId, overrideTurn) {
+    return Boolean(
+      isLive531Active(session) &&
+        (overrideTurn || (session.payload && session.payload.lastActorDeviceId !== myDeviceId))
+    );
+  }
+
+  function resetLive531Draft(opts) {
+    const o = opts || {};
+    const cur = deciderState.live.draft531;
+    deciderState.live.draft531 = {
+      picked5: o.keepPicked5 ? cur.picked5.slice() : [],
+      kept3: [],
+      selectedWinnerId: null,
+      overrideTurn: false,
+      submitting: false,
+      showTrail: false,
+      startingNew: Boolean(o.startingNew),
+    };
+  }
+
+  function toggleLiveDraftPick5(id, pickCount) {
+    const d = deciderState.live.draft531;
+    const max = pickCount || 5;
+    const idx = d.picked5.indexOf(id);
+    if (idx >= 0) d.picked5.splice(idx, 1);
+    else if (d.picked5.length < max) d.picked5.push(id);
+  }
+
+  function dealLiveDraft5(pool) {
+    const { pickCount } = get531Targets(pool.length);
+    deciderState.live.draft531.picked5 = shuffleArray(pool)
+      .slice(0, pickCount)
+      .map((r) => r.id);
+  }
+
+  function toggleLiveDraftKeep3(id, keepCount) {
+    const d = deciderState.live.draft531;
+    const max = keepCount || 3;
+    const idx = d.kept3.indexOf(id);
+    if (idx >= 0) d.kept3.splice(idx, 1);
+    else if (d.kept3.length < max) d.kept3.push(id);
+  }
+
+  function selectLiveWinner(id) {
+    const d = deciderState.live.draft531;
+    d.selectedWinnerId = d.selectedWinnerId === id ? null : id;
+  }
+
+  function cleanActorObj(actor) {
+    const a = actor || {};
+    return {
+      deviceId: String(a.deviceId || "unknown").slice(0, 64),
+      name: String(a.name || "Guest").trim().slice(0, 40) || "Guest",
+    };
+  }
+
+  function build531SessionDoc(opts) {
+    const actor = cleanActorObj(opts.actor);
+    const picked5 = (opts.picked5 || []).slice(0, 5);
+    const isSingle = picked5.length === 1;
+    const pickCount = Number(opts.pickCount) || picked5.length;
+    const keepCount = isSingle ? 1 : Number(opts.keepCount) || (picked5.length >= 5 ? 3 : 2);
+
+    return {
+      id: String(opts.id),
+      mode: "531",
+      status: "active",
+      version: 1,
+      createdAt: null,
+      updatedAt: null,
+      context: {
+        meal: String(opts.meal || "all").slice(0, 32),
+        serviceMode: String(opts.serviceMode || "all").slice(0, 32),
+        poolCount: Number(opts.poolCount) || picked5.length,
+        pickCount,
+        keepCount,
+      },
+      createdBy: actor,
+      payload: {
+        step: isSingle ? "complete" : "awaiting_3",
+        picked5,
+        picked5By: actor,
+        kept3: isSingle ? picked5.slice() : [],
+        kept3By: isSingle ? actor : null,
+        winnerId: isSingle ? picked5[0] : null,
+        winnerBy: isSingle ? actor : null,
+        lastActorDeviceId: actor.deviceId,
+        lastActorName: actor.name,
+        cancelledBy: null,
+      },
+    };
+  }
+
+  function makeConflict(message, current) {
+    if (App.ConflictError) return App.ConflictError(message, current);
+    const err = new Error(message);
+    err.isConflict = true;
+    err.current = current;
+    return err;
+  }
+
+  function apply531Narrow(current, kept3, actor) {
+    if (!current || current.mode !== "531") {
+      throw makeConflict("This decision session is no longer available.", current);
+    }
+    const p = current.payload || {};
+    if (current.status === "cancelled") {
+      throw makeConflict("This 5–3–1 round was cancelled.", current);
+    }
+    if (current.status === "complete") {
+      const who = p.winnerBy && p.winnerBy.name ? p.winnerBy.name : "Someone";
+      throw makeConflict(`${who} already crowned tonight's winner!`, current);
+    }
+    if (p.step !== "awaiting_3") {
+      const who = p.kept3By && p.kept3By.name ? p.kept3By.name : "Someone";
+      const n = (current.context && current.context.keepCount) || 3;
+      throw makeConflict(`${who} already narrowed to ${n} — now pick the winner!`, current);
+    }
+
+    const keepCount = (current.context && current.context.keepCount) || 3;
+    const validSet = new Set(p.picked5 || []);
+    const cleanKept = (kept3 || []).filter((id, i, arr) => validSet.has(id) && arr.indexOf(id) === i);
+    if (cleanKept.length !== keepCount) {
+      throw new Error(`Select ${keepCount} contenders to continue.`);
+    }
+
+    const cleanActor = cleanActorObj(actor);
+    const doneNow = keepCount === 1;
+    return Object.assign({}, current, {
+      status: doneNow ? "complete" : "active",
+      version: (current.version || 1) + 1,
+      payload: Object.assign({}, p, {
+        step: doneNow ? "complete" : "awaiting_1",
+        kept3: cleanKept,
+        kept3By: cleanActor,
+        winnerId: doneNow ? cleanKept[0] : null,
+        winnerBy: doneNow ? cleanActor : null,
+        lastActorDeviceId: cleanActor.deviceId,
+        lastActorName: cleanActor.name,
+      }),
+    });
+  }
+
+  function apply531Winner(current, winnerId, actor) {
+    if (!current || current.mode !== "531") {
+      throw makeConflict("This decision session is no longer available.", current);
+    }
+    const p = current.payload || {};
+    if (current.status === "cancelled") {
+      throw makeConflict("This 5–3–1 round was cancelled.", current);
+    }
+    if (current.status === "complete") {
+      const who = p.winnerBy && p.winnerBy.name ? p.winnerBy.name : "Someone";
+      throw makeConflict(`${who} already picked tonight's winner!`, current);
+    }
+    if (p.step !== "awaiting_1") {
+      throw makeConflict("Step 2 hasn't finished yet.", current);
+    }
+    if (!(p.kept3 || []).includes(winnerId)) {
+      throw new Error("Selected winner is not in the finalists.");
+    }
+
+    const cleanActor = cleanActorObj(actor);
+    return Object.assign({}, current, {
+      status: "complete",
+      version: (current.version || 1) + 1,
+      payload: Object.assign({}, p, {
+        step: "complete",
+        winnerId,
+        winnerBy: cleanActor,
+        lastActorDeviceId: cleanActor.deviceId,
+        lastActorName: cleanActor.name,
+      }),
+    });
+  }
+
   App.Decider = {
     deciderState,
     getPool,
@@ -242,5 +450,16 @@
     pickBracketWinner,
     undoBracket,
     roundLabel,
+    isLive531Active,
+    isMyTurn531,
+    canActOn531,
+    resetLive531Draft,
+    toggleLiveDraftPick5,
+    dealLiveDraft5,
+    toggleLiveDraftKeep3,
+    selectLiveWinner,
+    build531SessionDoc,
+    apply531Narrow,
+    apply531Winner,
   };
 })((window.EatApp = window.EatApp || {}));

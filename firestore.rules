@@ -1,0 +1,397 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Security Model:
+//   Capability-key / secret household URL model (no Firebase Auth).
+//   Knowing the exact `householdKey` (`^[a-zA-Z0-9_-]{12,64}$`) grants
+//   access to that household's board, individual sessions (by ID), and
+//   session participants. Collection listing on households, meta, and
+//   sessions is denied to prevent enumeration, and delete is denied
+//   everywhere.
+//
+// Collection: /households/{householdKey}/meta/{docId}
+// Document ID: 'board' (only 'board' is permitted)
+// Fields:
+//   - activeSessionId: string | null (required; if string, ^[a-zA-Z0-9_-]{8,80}$)
+//   - updatedAt: timestamp (required)
+//   - updatedBy: map { deviceId: string (1..64), name: string (1..40) } (required)
+//
+// Collection: /households/{householdKey}/sessions/{sessionId}
+// Document ID: ^[a-zA-Z0-9_-]{8,80}$
+// Fields:
+//   - id: string (required, immutable, == sessionId)
+//   - mode: string (required, immutable, in ['531', 'swipe', 'vote', 'live_spin'])
+//   - status: string (required, 'active' on create; ['active', 'complete', 'cancelled'] on update from 'active')
+//   - version: int (required, == 1 on create, == resource.data.version + 1 on update)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//   - context: map (required, immutable, <= 10 keys; for '531' requires meal, serviceMode, poolCount 1..500, pickCount 1..5, keepCount 1..3)
+//   - createdBy: map { deviceId: string (1..64), name: string (1..40) } (required, immutable)
+//   - payload: map (required; strict state-machine validation for mode == '531', map <= 30 keys for future modes)
+//
+// Collection: /households/{householdKey}/sessions/{sessionId}/participants/{deviceId}
+// Document ID: ^[a-zA-Z0-9_-]{8,64}$
+// Fields:
+//   - name: string (required, 1..40)
+//   - updatedAt: timestamp (required)
+//   - joinedAt: timestamp (optional)
+//   - votes: map (optional, <= 100 entries)
+//   - rankedIds: list of strings (optional, <= 10 items, each 1..120 chars)
+//   - done: bool (optional)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny at root
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isValidHouseholdKey(key) {
+      return key is string &&
+             key.size() >= 12 &&
+             key.size() <= 64 &&
+             key.matches('^[a-zA-Z0-9_-]{12,64}$');
+    }
+
+    function isValidSessionId(id) {
+      return id is string &&
+             id.size() >= 8 &&
+             id.size() <= 80 &&
+             id.matches('^[a-zA-Z0-9_-]{8,80}$');
+    }
+
+    function isValidDeviceId(id) {
+      return id is string &&
+             id.size() >= 8 &&
+             id.size() <= 64 &&
+             id.matches('^[a-zA-Z0-9_-]{8,64}$');
+    }
+
+    function isValidRestaurantId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 120;
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidActor(actor) {
+      return actor is map &&
+             actor.keys().hasOnly(['deviceId', 'name']) &&
+             actor.keys().hasAll(['deviceId', 'name']) &&
+             actor.deviceId is string &&
+             actor.deviceId.size() >= 1 &&
+             actor.deviceId.size() <= 64 &&
+             actor.name is string &&
+             actor.name.size() >= 1 &&
+             actor.name.size() <= 40;
+    }
+
+    function isValidShortIdList(ids, minLen, maxLen) {
+      return ids is list &&
+             ids.size() >= minLen &&
+             ids.size() <= maxLen &&
+             (ids.size() < 1 || isValidRestaurantId(ids[0])) &&
+             (ids.size() < 2 || isValidRestaurantId(ids[1])) &&
+             (ids.size() < 3 || isValidRestaurantId(ids[2])) &&
+             (ids.size() < 4 || isValidRestaurantId(ids[3])) &&
+             (ids.size() < 5 || isValidRestaurantId(ids[4]));
+    }
+
+    function areDistinctUpTo3(ids) {
+      return ids.size() <= 1 ||
+             (ids.size() == 2 && ids[0] != ids[1]) ||
+             (ids.size() == 3 && ids[0] != ids[1] && ids[0] != ids[2] && ids[1] != ids[2]);
+    }
+
+    function isValidRankedIds(ids) {
+      return ids is list &&
+             ids.size() <= 10 &&
+             (ids.size() < 1 || isValidRestaurantId(ids[0])) &&
+             (ids.size() < 2 || isValidRestaurantId(ids[1])) &&
+             (ids.size() < 3 || isValidRestaurantId(ids[2])) &&
+             (ids.size() < 4 || isValidRestaurantId(ids[3])) &&
+             (ids.size() < 5 || isValidRestaurantId(ids[4])) &&
+             (ids.size() < 6 || isValidRestaurantId(ids[5])) &&
+             (ids.size() < 7 || isValidRestaurantId(ids[6])) &&
+             (ids.size() < 8 || isValidRestaurantId(ids[7])) &&
+             (ids.size() < 9 || isValidRestaurantId(ids[8])) &&
+             (ids.size() < 10 || isValidRestaurantId(ids[9]));
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidBoard(data) {
+      let fields = ['activeSessionId', 'updatedAt', 'updatedBy'];
+      return hasOnlyAllowedFields(data, fields) &&
+             hasRequiredFields(data, fields) &&
+             (data.activeSessionId == null || isValidSessionId(data.activeSessionId)) &&
+             data.updatedAt is timestamp &&
+             isValidActor(data.updatedBy);
+    }
+
+    function isValid531Context(ctx) {
+      return ctx is map &&
+             ctx.size() <= 10 &&
+             ctx.keys().hasAll(['meal', 'serviceMode', 'poolCount', 'pickCount', 'keepCount']) &&
+             ctx.meal is string && ctx.meal.size() >= 1 && ctx.meal.size() <= 40 &&
+             ctx.serviceMode is string && ctx.serviceMode.size() >= 1 && ctx.serviceMode.size() <= 40 &&
+             ctx.poolCount is int && ctx.poolCount >= 1 && ctx.poolCount <= 500 &&
+             ctx.pickCount is int && ctx.pickCount >= 1 && ctx.pickCount <= 5 &&
+             ctx.keepCount is int && ctx.keepCount >= 1 && ctx.keepCount <= 3 &&
+             ctx.keepCount <= ctx.pickCount &&
+             ctx.pickCount <= ctx.poolCount;
+    }
+
+    function isValidSessionContext(ctx, mode) {
+      return mode == '531'
+        ? isValid531Context(ctx)
+        : (ctx is map && ctx.size() <= 10);
+    }
+
+    function isValid531CreateAwaiting3(payload) {
+      return 'step' in payload &&
+             'picked5' in payload &&
+             'kept3' in payload &&
+             'winnerId' in payload &&
+             'kept3By' in payload &&
+             'winnerBy' in payload &&
+             payload.step == 'awaiting_3' &&
+             isValidShortIdList(payload.picked5, 2, 5) &&
+             payload.kept3 is list && payload.kept3.size() == 0 &&
+             payload.winnerId == null &&
+             payload.kept3By == null &&
+             payload.winnerBy == null;
+    }
+
+    function isValid531CreateSingleSpot(payload) {
+      return 'step' in payload &&
+             'picked5' in payload &&
+             'winnerId' in payload &&
+             payload.step == 'complete' &&
+             isValidShortIdList(payload.picked5, 1, 1) &&
+             payload.winnerId is string &&
+             payload.winnerId == payload.picked5[0] &&
+             (!('kept3' in payload) || (payload.kept3 is list && payload.kept3.size() <= 1 && (payload.kept3.size() == 0 || payload.kept3[0] == payload.picked5[0]))) &&
+             (!('kept3By' in payload) || payload.kept3By == null || isValidActor(payload.kept3By)) &&
+             (!('winnerBy' in payload) || payload.winnerBy == null || isValidActor(payload.winnerBy));
+    }
+
+    function isValid531PayloadCreate(payload) {
+      let allowedKeys = [
+        'step', 'picked5', 'picked5By', 'kept3', 'kept3By',
+        'winnerId', 'winnerBy', 'lastActorDeviceId', 'lastActorName', 'cancelledBy'
+      ];
+      return payload is map &&
+             hasOnlyAllowedFields(payload, allowedKeys) &&
+             'picked5By' in payload &&
+             'lastActorDeviceId' in payload &&
+             'lastActorName' in payload &&
+             isValidActor(payload.picked5By) &&
+             payload.lastActorDeviceId == payload.picked5By.deviceId &&
+             payload.lastActorName == payload.picked5By.name &&
+             (!('cancelledBy' in payload) || payload.cancelledBy == null) &&
+             (isValid531CreateAwaiting3(payload) || isValid531CreateSingleSpot(payload));
+    }
+
+    function isValidSessionCreate(data, sessionId) {
+      let fields = [
+        'id', 'mode', 'status', 'version', 'createdAt',
+        'updatedAt', 'context', 'createdBy', 'payload'
+      ];
+      return hasOnlyAllowedFields(data, fields) &&
+             hasRequiredFields(data, fields) &&
+             data.id == sessionId &&
+             data.mode in ['531', 'swipe', 'vote', 'live_spin'] &&
+             data.status == 'active' &&
+             data.version == 1 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp &&
+             isValidActor(data.createdBy) &&
+             isValidSessionContext(data.context, data.mode) &&
+             (data.mode == '531'
+               ? isValid531PayloadCreate(data.payload)
+               : (data.payload is map && data.payload.size() <= 30));
+    }
+
+    function isValid531CancelPayload(newPayload, oldPayload) {
+      return newPayload.picked5 == oldPayload.picked5 &&
+             (!('step' in newPayload) || (newPayload.step is string && newPayload.step.size() >= 1 && newPayload.step.size() <= 32)) &&
+             (!('picked5By' in newPayload) || newPayload.picked5By == null || isValidActor(newPayload.picked5By)) &&
+             (!('kept3' in newPayload) || isValidShortIdList(newPayload.kept3, 0, 3)) &&
+             (!('kept3By' in newPayload) || newPayload.kept3By == null || isValidActor(newPayload.kept3By)) &&
+             (!('winnerId' in newPayload) || newPayload.winnerId == null || isValidRestaurantId(newPayload.winnerId)) &&
+             (!('winnerBy' in newPayload) || newPayload.winnerBy == null || isValidActor(newPayload.winnerBy)) &&
+             (!('cancelledBy' in newPayload) || newPayload.cancelledBy == null || isValidActor(newPayload.cancelledBy)) &&
+             (!('lastActorDeviceId' in newPayload) || newPayload.lastActorDeviceId == null || (newPayload.lastActorDeviceId is string && newPayload.lastActorDeviceId.size() <= 64)) &&
+             (!('lastActorName' in newPayload) || newPayload.lastActorName == null || (newPayload.lastActorName is string && newPayload.lastActorName.size() <= 40));
+    }
+
+    function isValid531Awaiting3To1(newData, oldData) {
+      let np = newData.payload;
+      let op = oldData.payload;
+      return op.step == 'awaiting_3' &&
+             newData.status == 'active' &&
+             np.step == 'awaiting_1' &&
+             np.picked5 == op.picked5 &&
+             np.picked5By == op.picked5By &&
+             isValidShortIdList(np.kept3, 1, 3) &&
+             np.kept3.size() == oldData.context.keepCount &&
+             areDistinctUpTo3(np.kept3) &&
+             np.picked5.hasAll(np.kept3) &&
+             isValidActor(np.kept3By) &&
+             np.winnerId == null &&
+             np.winnerBy == null &&
+             np.lastActorDeviceId == np.kept3By.deviceId &&
+             np.lastActorName == np.kept3By.name &&
+             (!('cancelledBy' in np) || np.cancelledBy == null);
+    }
+
+    function isValid531Awaiting3ToComplete(newData, oldData) {
+      let np = newData.payload;
+      let op = oldData.payload;
+      return op.step == 'awaiting_3' &&
+             oldData.context.keepCount == 1 &&
+             newData.status == 'complete' &&
+             np.step == 'complete' &&
+             np.picked5 == op.picked5 &&
+             np.picked5By == op.picked5By &&
+             isValidShortIdList(np.kept3, 1, 1) &&
+             np.picked5.hasAll(np.kept3) &&
+             np.winnerId is string &&
+             np.winnerId == np.kept3[0] &&
+             isValidActor(np.winnerBy) &&
+             (!('kept3By' in np) || np.kept3By == null || isValidActor(np.kept3By)) &&
+             np.lastActorDeviceId == np.winnerBy.deviceId &&
+             (!('lastActorName' in np) || np.lastActorName == np.winnerBy.name) &&
+             (!('cancelledBy' in np) || np.cancelledBy == null);
+    }
+
+    function isValid531Awaiting1ToComplete(newData, oldData) {
+      let np = newData.payload;
+      let op = oldData.payload;
+      return op.step == 'awaiting_1' &&
+             newData.status == 'complete' &&
+             np.step == 'complete' &&
+             np.picked5 == op.picked5 &&
+             np.picked5By == op.picked5By &&
+             np.kept3 == op.kept3 &&
+             np.kept3By == op.kept3By &&
+             np.winnerId is string &&
+             np.winnerId in op.kept3 &&
+             isValidActor(np.winnerBy) &&
+             np.lastActorDeviceId == np.winnerBy.deviceId &&
+             np.lastActorName == np.winnerBy.name &&
+             (!('cancelledBy' in np) || np.cancelledBy == null);
+    }
+
+    function isValid531PayloadUpdate(newData, oldData) {
+      let allowedKeys = [
+        'step', 'picked5', 'picked5By', 'kept3', 'kept3By',
+        'winnerId', 'winnerBy', 'lastActorDeviceId', 'lastActorName', 'cancelledBy'
+      ];
+      let np = newData.payload;
+      let op = oldData.payload;
+      return np is map &&
+             hasOnlyAllowedFields(np, allowedKeys) &&
+             (
+               (newData.status == 'cancelled' && isValid531CancelPayload(np, op)) ||
+               isValid531Awaiting3To1(newData, oldData) ||
+               isValid531Awaiting3ToComplete(newData, oldData) ||
+               isValid531Awaiting1ToComplete(newData, oldData)
+             );
+    }
+
+    function isValidSessionUpdate(newData, oldData) {
+      let fields = [
+        'id', 'mode', 'status', 'version', 'createdAt',
+        'updatedAt', 'context', 'createdBy', 'payload'
+      ];
+      return oldData.status == 'active' &&
+             hasOnlyAllowedFields(newData, fields) &&
+             hasRequiredFields(newData, fields) &&
+             areImmutableFieldsUnchanged(['id', 'mode', 'createdBy', 'createdAt', 'context']) &&
+             newData.version is int &&
+             newData.version == oldData.version + 1 &&
+             newData.updatedAt is timestamp &&
+             newData.status in ['active', 'complete', 'cancelled'] &&
+             (oldData.mode == '531'
+               ? isValid531PayloadUpdate(newData, oldData)
+               : (newData.payload is map && newData.payload.size() <= 30));
+    }
+
+    function isValidParticipant(data) {
+      let allowed = ['name', 'joinedAt', 'updatedAt', 'votes', 'rankedIds', 'done'];
+      return hasOnlyAllowedFields(data, allowed) &&
+             hasRequiredFields(data, ['name', 'updatedAt']) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 40 &&
+             data.updatedAt is timestamp &&
+             (!('joinedAt' in data) || data.joinedAt is timestamp) &&
+             (!('votes' in data) || (data.votes is map && data.votes.size() <= 100)) &&
+             (!('rankedIds' in data) || isValidRankedIds(data.rankedIds)) &&
+             (!('done' in data) || data.done is bool);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Deny direct read/list/write/delete on household root documents
+    match /households/{householdKey} {
+      allow get, list, create, update, delete: if false;
+    }
+
+    // Household board pointer (only meta/board is accessible, no list/delete)
+    match /households/{householdKey}/meta/{docId} {
+      allow get: if isValidHouseholdKey(householdKey) && docId == 'board';
+      allow list: if false;
+      allow create, update: if isValidHouseholdKey(householdKey) &&
+                               docId == 'board' &&
+                               isValidBoard(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Dining decider sessions (exact ID get only, no list/delete)
+    match /households/{householdKey}/sessions/{sessionId} {
+      allow get: if isValidHouseholdKey(householdKey) && isValidSessionId(sessionId);
+      allow list: if false;
+      allow create: if isValidHouseholdKey(householdKey) &&
+                       isValidSessionId(sessionId) &&
+                       isValidSessionCreate(request.resource.data, sessionId);
+      allow update: if isValidHouseholdKey(householdKey) &&
+                       isValidSessionId(sessionId) &&
+                       isValidSessionUpdate(request.resource.data, resource.data);
+      allow delete: if false;
+
+      // Session participants (get and list allowed for valid householdKey + sessionId)
+      match /participants/{deviceId} {
+        allow get, list: if isValidHouseholdKey(householdKey) && isValidSessionId(sessionId);
+        allow create, update: if isValidHouseholdKey(householdKey) &&
+                                 isValidSessionId(sessionId) &&
+                                 isValidDeviceId(deviceId) &&
+                                 isValidParticipant(request.resource.data);
+        allow delete: if false;
+      }
+    }
+  }
+}

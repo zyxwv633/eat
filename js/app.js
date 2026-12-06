@@ -6,6 +6,8 @@
   let toastTimer = null;
   let resetConfirmTimer = null;
   let resetArmed = false;
+  let lastSessionKey = "none";
+  let pendingActionAfterName = null;
 
   function showToast(msg) {
     const el = document.getElementById("toast");
@@ -14,7 +16,16 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       el.hidden = true;
-    }, 2600);
+    }, 2800);
+  }
+
+  function updateTurnBadge() {
+    const badge = document.getElementById("decide-turn-badge");
+    if (!badge || !App.Identity) return;
+    const ident = App.Identity.getIdentity();
+    const live = App.Decider.deciderState.live;
+    const myTurn = Boolean(ident.householdKey && App.Decider.isMyTurn531(live.activeSession, ident.deviceId));
+    badge.hidden = !myTurn;
   }
 
   function hasActiveFilters() {
@@ -104,9 +115,29 @@
       App.Render.renderInsights(document.getElementById("insights-mount"), state);
     }
 
+    updateTurnBadge();
+
     if (state.selectedId) {
       const r = state.restaurants.find((x) => x.id === state.selectedId);
       App.Render.renderDetailDrawer(document.getElementById("drawer-content"), r, state);
+    }
+  }
+
+  function openHouseholdModal(focusSelector) {
+    const modalBody = document.getElementById("household-modal-body");
+    if (modalBody && App.Identity) {
+      App.Render.renderHouseholdModal(
+        modalBody,
+        App.Decider.deciderState.live,
+        App.Identity.getIdentity()
+      );
+    }
+    openModal("household");
+    if (focusSelector) {
+      setTimeout(() => {
+        const el = document.querySelector(focusSelector);
+        if (el) el.focus();
+      }, 30);
     }
   }
 
@@ -134,6 +165,9 @@
     document.getElementById("modal-backdrop").hidden = true;
     document.getElementById("add-modal").hidden = true;
     document.getElementById("sync-modal").hidden = true;
+    const hModal = document.getElementById("household-modal");
+    if (hModal) hModal.hidden = true;
+    pendingActionAfterName = null;
     resetArmed = false;
     clearTimeout(resetConfirmTimer);
     const rbtn = document.getElementById("reset-local-btn");
@@ -305,6 +339,7 @@
         const val = decideMealBtn.dataset.decideMeal;
         state.filters.meal = val !== "all" && state.filters.meal === val ? "all" : val;
         App.Decider.reset531();
+        App.Decider.deciderState.live.draft531.picked5 = [];
         App.Decider.deciderState.bracket.rounds = [];
         App.Decider.deciderState.bracket.championId = null;
         renderAll();
@@ -316,9 +351,50 @@
         const val = decideServiceBtn.dataset.decideService;
         state.filters.serviceMode = val !== "all" && state.filters.serviceMode === val ? "all" : val;
         App.Decider.reset531();
+        App.Decider.deciderState.live.draft531.picked5 = [];
         App.Decider.deciderState.bracket.rounds = [];
         App.Decider.deciderState.bracket.championId = null;
         renderAll();
+        return;
+      }
+
+      // Live household & sharing actions
+      if (
+        e.target.id === "connect-household-btn" ||
+        e.target.id === "open-household-btn" ||
+        e.target.id === "open-household-btn-banner"
+      ) {
+        openHouseholdModal("#household-name-input");
+        return;
+      }
+
+      if (e.target.id === "jump-live-session-btn") {
+        state.decideMode = "531";
+        App.Decider.deciderState.live.draft531.startingNew = false;
+        renderAll();
+        return;
+      }
+
+      if (e.target.id === "share-household-btn" || e.target.id === "share-session-btn" || e.target.id === "share-winner-btn") {
+        const live = App.Decider.deciderState.live;
+        const sess = live.activeSession;
+        const sessId = e.target.id === "share-household-btn" ? null : sess && sess.id;
+        const inviteUrl = App.Identity.buildInviteUrl(sessId);
+        if (!inviteUrl) {
+          openHouseholdModal();
+          return;
+        }
+        let text = "Join our Where to Eat household to decide dinner together:";
+        if (e.target.id === "share-session-btn" && App.Decider.isLive531Active(sess)) {
+          text = "Your turn on 5-3-1 Where to Eat!";
+        } else if (e.target.id === "share-winner-btn" && sess && sess.payload && sess.payload.winnerId) {
+          const w = state.restaurants.find((r) => r.id === sess.payload.winnerId);
+          text = w ? `Tonight's 5-3-1 dinner pick: ${w.name}` : "See tonight's 5-3-1 dinner pick:";
+        }
+        App.Identity.shareOrCopy({ title: "Where to Eat — 5-3-1", text, url: inviteUrl }).then((res) => {
+          if (res.method === "copy") showToast("Invite link copied!");
+          else if (res.method === "failed") showToast("Could not copy invite link");
+        });
         return;
       }
 
@@ -356,7 +432,7 @@
         return;
       }
 
-      // 5-3-1 handlers
+      // Solo 5-3-1 handlers
       const pool = App.Decider.getPool(state.restaurants, state.filters, state.meta, state.vetoedIds);
       const pick531 = e.target.closest("[data-pick-contender]");
       if (pick531) {
@@ -377,6 +453,86 @@
       if (e.target.id === "reset-531-btn") {
         App.Decider.reset531();
         renderAll();
+        return;
+      }
+
+      // Live multi-phone 5-3-1 handlers
+      const livePick5 = e.target.closest("[data-live-pick5]");
+      if (livePick5) {
+        const { pickCount } = App.Decider.get531Targets(pool.length);
+        App.Decider.toggleLiveDraftPick5(livePick5.dataset.livePick5, pickCount);
+        renderAll();
+        return;
+      }
+      if (e.target.id === "deal-live-531-btn") {
+        App.Decider.dealLiveDraft5(pool);
+        renderAll();
+        return;
+      }
+      if (e.target.id === "clear-live-draft-btn") {
+        App.Decider.deciderState.live.draft531.picked5 = [];
+        renderAll();
+        return;
+      }
+      if (e.target.id === "start-new-live-531-btn") {
+        App.Decider.resetLive531Draft({ startingNew: true });
+        renderAll();
+        return;
+      }
+      if (e.target.id === "cancel-new-live-draft-btn") {
+        App.Decider.resetLive531Draft({ startingNew: false });
+        renderAll();
+        return;
+      }
+      if (e.target.id === "override-531-turn-btn") {
+        App.Decider.deciderState.live.draft531.overrideTurn = true;
+        renderAll();
+        return;
+      }
+      if (e.target.id === "cancel-live-531-btn") {
+        const sess = App.Decider.deciderState.live.activeSession;
+        if (!sess) return;
+        const actor = App.Identity.getActor();
+        App.Decider.deciderState.live.draft531.submitting = true;
+        renderAll();
+        App.SyncStore.cancelSession(sess.id, actor)
+          .then(() => {
+            App.Decider.resetLive531Draft();
+            renderAll();
+            showToast("Cancelled 5-3-1 round");
+          })
+          .catch((err) => {
+            App.Decider.deciderState.live.draft531.submitting = false;
+            renderAll();
+            showToast(err && err.message ? err.message : "Could not cancel round");
+          });
+        return;
+      }
+      const liveKeep3 = e.target.closest("[data-live-keep3]");
+      if (liveKeep3) {
+        const sess = App.Decider.deciderState.live.activeSession;
+        const keepCount = (sess && sess.context && sess.context.keepCount) || 3;
+        App.Decider.toggleLiveDraftKeep3(liveKeep3.dataset.liveKeep3, keepCount);
+        renderAll();
+        return;
+      }
+      const liveWin1 = e.target.closest("[data-live-win1]");
+      if (liveWin1) {
+        App.Decider.selectLiveWinner(liveWin1.dataset.liveWin1);
+        renderAll();
+        return;
+      }
+
+      if (e.target.id === "submit-live-5-btn") {
+        submitLiveStep1(pool);
+        return;
+      }
+      if (e.target.id === "submit-live-3-btn") {
+        submitLiveStep2();
+        return;
+      }
+      if (e.target.id === "submit-live-1-btn") {
+        submitLiveStep3();
         return;
       }
 
@@ -623,10 +779,284 @@
         closeModals();
       }
     });
+
+    // Household modal handlers
+    const hModal = document.getElementById("household-modal");
+    if (hModal) {
+      hModal.addEventListener("submit", (e) => {
+        if (e.target.id === "household-name-form") {
+          e.preventDefault();
+          const inp = document.getElementById("household-name-input");
+          const val = inp ? inp.value.trim() : "";
+          if (!val) {
+            showToast("Enter your first name");
+            return;
+          }
+          App.Identity.setDisplayName(val);
+          const resumeFn = pendingActionAfterName;
+          pendingActionAfterName = null;
+          if (resumeFn) {
+            closeModals();
+            renderAll();
+            resumeFn();
+          } else {
+            App.Render.renderHouseholdModal(
+              document.getElementById("household-modal-body"),
+              App.Decider.deciderState.live,
+              App.Identity.getIdentity()
+            );
+            renderAll();
+            showToast(`Saved name: ${val}`);
+          }
+          return;
+        }
+
+        if (e.target.id === "join-household-form") {
+          e.preventDefault();
+          const nameInput = document.getElementById("household-name-input");
+          if (nameInput && nameInput.value.trim()) {
+            App.Identity.setDisplayName(nameInput.value.trim());
+          }
+          const codeInput = document.getElementById("join-household-input");
+          const cleanKey = App.Identity.normalizeHouseholdKey(codeInput ? codeInput.value : "");
+          if (!cleanKey) {
+            showToast("Enter a valid household code or invite link");
+            return;
+          }
+          App.Identity.setHouseholdKey(cleanKey);
+          App.Decider.resetLive531Draft();
+          App.SyncStore.connect(cleanKey);
+          App.Render.renderHouseholdModal(
+            document.getElementById("household-modal-body"),
+            App.Decider.deciderState.live,
+            App.Identity.getIdentity()
+          );
+          renderAll();
+          showToast("Connected to household!");
+        }
+      });
+
+      hModal.addEventListener("click", (e) => {
+        if (e.target.id === "create-household-btn") {
+          const nameInput = document.getElementById("household-name-input");
+          if (nameInput && nameInput.value.trim()) {
+            App.Identity.setDisplayName(nameInput.value.trim());
+          }
+          const key = App.Identity.createHousehold();
+          App.Decider.resetLive531Draft();
+          App.SyncStore.connect(key);
+          App.Render.renderHouseholdModal(
+            document.getElementById("household-modal-body"),
+            App.Decider.deciderState.live,
+            App.Identity.getIdentity()
+          );
+          renderAll();
+          showToast("Household created! Share the link with your partner.");
+          return;
+        }
+
+        if (e.target.id === "disconnect-household-btn") {
+          App.Identity.disconnectHousehold();
+          App.Decider.resetLive531Draft();
+          App.SyncStore.connect(null);
+          App.Render.renderHouseholdModal(
+            document.getElementById("household-modal-body"),
+            App.Decider.deciderState.live,
+            App.Identity.getIdentity()
+          );
+          renderAll();
+          showToast("Disconnected — switched to Solo Mode");
+          return;
+        }
+
+        if (e.target.id === "modal-share-invite-btn") {
+          const url = App.Identity.buildInviteUrl();
+          App.Identity.shareOrCopy({
+            title: "Where to Eat — Join Our Household",
+            text: "Open this link to join our Where to Eat 5-3-1 board:",
+            url,
+          }).then((res) => {
+            if (res.method === "copy") showToast("Invite link copied!");
+            else if (res.method === "failed") showToast("Could not copy invite link");
+          });
+          return;
+        }
+
+        if (e.target.id === "modal-copy-code-btn") {
+          const ident = App.Identity.getIdentity();
+          if (ident.householdKey) {
+            App.Identity.copyText(ident.householdKey).then((ok) => {
+              showToast(ok ? "Household code copied!" : "Could not copy code");
+            });
+          }
+        }
+      });
+    }
+  }
+
+  function ensureDisplayNameThen(fn) {
+    const ident = App.Identity.getIdentity();
+    if (ident.displayName) {
+      fn();
+      return;
+    }
+    pendingActionAfterName = fn;
+    openHouseholdModal("#household-name-input");
+    showToast("Enter your first name so others know it's you!");
+  }
+
+  function submitLiveStep1(pool) {
+    const draft = App.Decider.deciderState.live.draft531;
+    const { pickCount, keepCount } = App.Decider.get531Targets(pool.length);
+    if (draft.picked5.length !== pickCount || draft.submitting) return;
+
+    ensureDisplayNameThen(async () => {
+      draft.submitting = true;
+      renderAll();
+      try {
+        const actor = App.Identity.getActor();
+        const sessionDoc = App.Decider.build531SessionDoc({
+          id: App.SyncStore.newSessionId("531"),
+          picked5: draft.picked5,
+          meal: state.filters.meal,
+          serviceMode: state.filters.serviceMode,
+          poolCount: pool.length,
+          pickCount,
+          keepCount,
+          actor,
+        });
+        await App.SyncStore.createSession(sessionDoc);
+        App.Decider.resetLive531Draft();
+        renderAll();
+        showToast("Sent! Share the link or have another phone open Decide.");
+      } catch (err) {
+        draft.submitting = false;
+        renderAll();
+        showToast(err && err.message ? err.message : "Could not start live 5-3-1 round");
+      }
+    });
+  }
+
+  function submitLiveStep2() {
+    const live = App.Decider.deciderState.live;
+    const sess = live.activeSession;
+    const draft = live.draft531;
+    const keepCount = (sess && sess.context && sess.context.keepCount) || 3;
+    if (!sess || draft.kept3.length !== keepCount || draft.submitting) return;
+
+    ensureDisplayNameThen(async () => {
+      draft.submitting = true;
+      renderAll();
+      try {
+        const actor = App.Identity.getActor();
+        await App.SyncStore.transactSession(sess.id, (cur) =>
+          App.Decider.apply531Narrow(cur, draft.kept3, actor)
+        );
+        App.Decider.resetLive531Draft();
+        renderAll();
+        showToast(`Submitted top ${keepCount}! Passing to next phone.`);
+      } catch (err) {
+        draft.submitting = false;
+        renderAll();
+        showToast(err && err.message ? err.message : "Could not submit finalists");
+      }
+    });
+  }
+
+  function submitLiveStep3() {
+    const live = App.Decider.deciderState.live;
+    const sess = live.activeSession;
+    const draft = live.draft531;
+    if (!sess || !draft.selectedWinnerId || draft.submitting) return;
+
+    ensureDisplayNameThen(async () => {
+      draft.submitting = true;
+      renderAll();
+      try {
+        const actor = App.Identity.getActor();
+        const pickedId = draft.selectedWinnerId;
+        await App.SyncStore.transactSession(sess.id, (cur) =>
+          App.Decider.apply531Winner(cur, pickedId, actor)
+        );
+        App.Decider.resetLive531Draft();
+        renderAll();
+        const spot = state.restaurants.find((r) => r.id === pickedId);
+        showToast(spot ? `Dinner is locked in: ${spot.name}!` : "Winner locked in!");
+      } catch (err) {
+        draft.submitting = false;
+        renderAll();
+        showToast(err && err.message ? err.message : "Could not lock in winner");
+      }
+    });
+  }
+
+  function sessionStateKey(sess) {
+    if (!sess) return "none";
+    const step = sess.payload ? sess.payload.step : "";
+    return `${sess.id}:${sess.status}:${step}:${sess.version || 0}`;
+  }
+
+  function initLiveSync(invite) {
+    if (!App.Identity || !App.SyncStore) return;
+    App.SyncStore.subscribe((snap) => {
+      const live = App.Decider.deciderState.live;
+      live.status = snap.status;
+      live.driver = snap.driver;
+      live.error = snap.error;
+      live.activeSession = snap.activeSession;
+
+      const nextKey = sessionStateKey(snap.activeSession);
+      if (nextKey !== lastSessionKey) {
+        const hadPrev = lastSessionKey !== "none";
+        lastSessionKey = nextKey;
+        live.draft531.kept3 = [];
+        live.draft531.selectedWinnerId = null;
+        live.draft531.overrideTurn = false;
+        live.draft531.submitting = false;
+        if (snap.activeSession && snap.activeSession.status === "active") {
+          live.draft531.startingNew = false;
+          live.draft531.picked5 = [];
+        } else if (hadPrev && snap.activeSession && snap.activeSession.status === "complete") {
+          live.draft531.startingNew = false;
+        }
+      }
+
+      updateTurnBadge();
+      if (state.activeTab === "decide") {
+        renderAll();
+      }
+      const hModal = document.getElementById("household-modal");
+      if (hModal && !hModal.hidden && !hModal.contains(document.activeElement)) {
+        App.Render.renderHouseholdModal(
+          document.getElementById("household-modal-body"),
+          live,
+          App.Identity.getIdentity()
+        );
+      }
+    });
+
+    const ident = App.Identity.getIdentity();
+    App.SyncStore.connect(ident.householdKey, invite && invite.requestedSessionId);
   }
 
   document.addEventListener("DOMContentLoaded", () => {
+    const invite = App.Identity ? App.Identity.consumeUrlInvite() : { shouldOpenDecide: false };
+    if (invite.shouldOpenDecide) {
+      state.activeTab = "decide";
+      state.decideMode = "531";
+    }
     bindEvents();
+    initLiveSync(invite);
     renderAll();
+
+    if (invite.joinedHouse) {
+      const ident = App.Identity.getIdentity();
+      if (!ident.displayName) {
+        openHouseholdModal("#household-name-input");
+        showToast("Joined household! Enter your first name to begin.");
+      } else {
+        showToast("Joined household board!");
+      }
+    }
   });
 })((window.EatApp = window.EatApp || {}));

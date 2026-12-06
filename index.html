@@ -21,10 +21,14 @@
   <script defer src="data.js"></script>
   <script defer src="js/state.js"></script>
   <script defer src="js/filters.js"></script>
+  <script defer src="js/firebase-config.js"></script>
+  <script defer src="js/identity.js"></script>
+  <script defer src="js/sync-store.js"></script>
   <script defer src="js/decider.js"></script>
   <script defer src="js/insights.js"></script>
   <script defer src="js/render.js"></script>
   <script defer src="js/app.js"></script>
+  <script type="module" src="js/firebase-bridge.js"></script>
 </head>
 <body>
   <header class="masthead">
@@ -40,6 +44,7 @@
         </button>
         <button type="button" class="tab-btn" data-tab="decide">
           Help Us Decide
+          <span id="decide-turn-badge" class="tab-turn-badge" hidden>Your Turn</span>
         </button>
         <button type="button" class="tab-btn" data-tab="insights">
           Insights
@@ -367,6 +372,22 @@
         </button>
       </div>
     </div>
+  </div>
+
+  <!-- HOUSEHOLD / MULTI-PHONE MODAL -->
+  <div
+    id="household-modal"
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="household-modal-title"
+    hidden
+  >
+    <div class="modal-header">
+      <h2 id="household-modal-title">Multi-Phone Household</h2>
+      <button type="button" class="icon-close" data-close-modal="household" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body sync-body" id="household-modal-body"></div>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
